@@ -1,0 +1,32 @@
+# Copy to terraform.tfvars (git-ignored) and adjust.
+proxmox_endpoint  = "https://192.168.5.250:8006/"
+proxmox_api_token = "terraform@pve!terraform=00000000-0000-0000-0000-000000000000"
+
+template_vm_id = 9000
+template_node  = "pve"
+datastore      = "local-lvm"
+bridge         = "vmbr0"
+
+# vmbr0 is a NAT network; the Proxmox host (.250) is the gateway and runs
+# dnsmasq (DNS + DHCP .1-.240). Cluster IPs use the free static block .241-.249.
+gateway     = "192.168.5.250"
+cidr_prefix = 24
+dns_servers = ["192.168.5.250", "1.1.1.1"]
+
+ssh_public_keys      = ["ssh-ed25519 AAAA... you@laptop"]
+ssh_private_key_file = "~/.ssh/id_ed25519"
+
+# 2 load balancers + 3 control planes + 3 workers = 8 VMs (IDs 701-708).
+# API virtual IP (keepalived) is 192.168.5.241 - set in ansible/inventory/group_vars/all.yml
+vms = {
+  "k8s-lb-01" = { vm_id = 701, role = "loadbalancer", node = "pve", ip = "192.168.5.242", cores = 1, memory = 1024, disk = 10 }
+  "k8s-lb-02" = { vm_id = 702, role = "loadbalancer", node = "pve", ip = "192.168.5.243", cores = 1, memory = 1024, disk = 10 }
+
+  "k8s-cp-01" = { vm_id = 703, role = "control_plane", node = "pve", ip = "192.168.5.244", cores = 2, memory = 4096, disk = 40 }
+  "k8s-cp-02" = { vm_id = 704, role = "control_plane", node = "pve", ip = "192.168.5.245", cores = 2, memory = 4096, disk = 40 }
+  "k8s-cp-03" = { vm_id = 705, role = "control_plane", node = "pve", ip = "192.168.5.246", cores = 2, memory = 4096, disk = 40 }
+
+  "k8s-wk-01" = { vm_id = 706, role = "worker", node = "pve", ip = "192.168.5.247", cores = 4, memory = 8192, disk = 60 }
+  "k8s-wk-02" = { vm_id = 707, role = "worker", node = "pve", ip = "192.168.5.248", cores = 4, memory = 8192, disk = 60 }
+  "k8s-wk-03" = { vm_id = 708, role = "worker", node = "pve", ip = "192.168.5.249", cores = 4, memory = 8192, disk = 60 }
+}

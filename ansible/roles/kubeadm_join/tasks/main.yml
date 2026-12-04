@@ -1,0 +1,31 @@
+---
+- name: Check whether this node already joined
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+
+- name: Join details from the first control plane
+  ansible.builtin.set_fact:
+    _join: "{{ hostvars[groups['control_plane'][0]]['k8s_join_command'] }}"
+    _cert_key: "{{ hostvars[groups['control_plane'][0]]['k8s_certificate_key'] }}"
+
+- name: Join as control plane
+  ansible.builtin.command: >
+    {{ _join }}
+    --control-plane
+    --certificate-key {{ _cert_key }}
+    --apiserver-advertise-address {{ ansible_host }}
+    --node-name {{ inventory_hostname }}
+  when: join_as_control_plane and not kubelet_conf.stat.exists
+  changed_when: true
+
+- name: Join as worker
+  ansible.builtin.command: "{{ _join }} --node-name {{ inventory_hostname }}"
+  when: not join_as_control_plane and not kubelet_conf.stat.exists
+  changed_when: true
+
+- name: kubeconfig for admins on control planes
+  ansible.builtin.include_role:
+    name: kubeadm_init
+    tasks_from: kubeconfig.yml
+  when: join_as_control_plane

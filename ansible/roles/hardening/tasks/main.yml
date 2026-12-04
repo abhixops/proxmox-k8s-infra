@@ -1,0 +1,115 @@
+---
+- name: Install hardening packages
+  ansible.builtin.apt:
+    name: [ufw, fail2ban, unattended-upgrades, auditd]
+    state: present
+
+# ---------------------------------------------------------------- SSH
+- name: Harden sshd (key-only, no root, limited users)
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart ssh
+
+- name: Remove cloud-init's password-auth override if present
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/50-cloud-init.conf
+    state: absent
+  notify: Restart ssh
+
+- name: Lock the build-time password of the admin user
+  ansible.builtin.user:
+    name: "{{ ansible_user }}"
+    password_lock: true
+
+# ---------------------------------------------------------------- kernel
+# Safe for Kubernetes/Cilium: no rp_filter or ip_forward changes here.
+- name: Kernel hardening sysctls
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-hardening.conf
+    reload: true
+  loop: "{{ hardening_sysctls | dict2items }}"
+
+# ---------------------------------------------------------------- updates
+- name: Configure unattended security upgrades (no auto reboot)
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades-local
+    mode: "0644"
+    content: |
+      Unattended-Upgrade::Allowed-Origins {
+        "${distro_id}:${distro_codename}-security";
+      };
+      Unattended-Upgrade::Automatic-Reboot "false";
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+
+- name: Enable periodic apt runs
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+# ---------------------------------------------------------------- fail2ban
+- name: Configure fail2ban for sshd
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.d/sshd.local
+    mode: "0644"
+    content: |
+      [sshd]
+      enabled  = true
+      backend  = systemd
+      maxretry = 5
+      bantime  = 1h
+      ignoreip = 127.0.0.1/8 {{ node_cidr }} {{ admin_cidrs | join(' ') }}
+  notify: Restart fail2ban
+
+- name: Enable fail2ban and auditd
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [fail2ban, auditd]
+
+# ---------------------------------------------------------------- firewall
+# Node-to-node traffic is fully trusted (etcd, kubelet, Cilium VXLAN/health,
+# VRRP); everything else is denied except SSH and the API from admin networks.
+- name: UFW - allow routed traffic (pods/services)
+  community.general.ufw:
+    default: allow
+    direction: routed
+
+- name: UFW - trust the node network and pod network
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ item }}"
+  loop:
+    - "{{ node_cidr }}"
+    - "{{ pod_cidr }}"
+
+- name: UFW - SSH from admin networks
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+    from_ip: "{{ item }}"
+  loop: "{{ admin_cidrs }}"
+
+- name: UFW - Kubernetes API from admin networks (load balancers + control planes)
+  community.general.ufw:
+    rule: allow
+    port: "{{ item[1] | string }}"
+    proto: tcp
+    from_ip: "{{ item[0] }}"
+  loop: "{{ admin_cidrs | product([api_port, api_lb_port] | unique) | list }}"
+  when: inventory_hostname in groups['loadbalancers'] or inventory_hostname in groups['control_plane']
+
+- name: UFW - default deny incoming and enable
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming

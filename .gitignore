@@ -1,0 +1,23 @@
+# Secrets / local config
+*.pkrvars.hcl
+!*.pkrvars.hcl.example
+terraform.tfvars
+*.auto.tfvars
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+crash.log
+
+# Packer
+packer_cache/
+
+# Generated
+ansible/inventory/hosts.ini
+ansible/collections/
+kubeconfig
+
+# setup.sh backups (contain secrets)
+*.bak.*

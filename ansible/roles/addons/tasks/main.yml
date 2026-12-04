@@ -1,0 +1,81 @@
+---
+# Control-plane-only cluster: let the control planes run workloads too
+- name: Remove control-plane NoSchedule taint (no dedicated workers)
+  ansible.builtin.command: kubectl taint nodes --all node-role.kubernetes.io/control-plane:NoSchedule-
+  register: untaint
+  changed_when: "'untainted' in untaint.stdout"
+  failed_when: untaint.rc != 0 and 'not found' not in untaint.stderr
+  when: groups['workers'] | default([]) | length == 0
+
+- name: Wait for every node to be Ready
+  ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=600s
+  changed_when: false
+
+# ---------------------------------------------------------------- NFS CSI
+- name: csi-driver-nfs Helm repo
+  ansible.builtin.command: >
+    helm repo add csi-driver-nfs
+    https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts
+    --force-update
+  changed_when: false
+  register: helm_result
+  retries: 5
+  delay: 15
+  until: helm_result.rc == 0
+
+- name: Install / upgrade csi-driver-nfs
+  ansible.builtin.command: >
+    helm upgrade --install csi-driver-nfs csi-driver-nfs/csi-driver-nfs
+    --version {{ csi_driver_nfs_version }}
+    --namespace kube-system
+    --set controller.replicas=2
+    --wait --timeout 10m
+  changed_when: true
+  register: helm_result
+  retries: 5
+  delay: 15
+  until: helm_result.rc == 0
+
+- name: Default NFS StorageClass
+  ansible.builtin.command:
+    cmd: kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'storageclass-nfs.yaml.j2') }}"
+  register: sc_apply
+  changed_when: "'unchanged' not in sc_apply.stdout"
+
+# ---------------------------------------------------------------- metrics
+- name: metrics-server Helm repo
+  ansible.builtin.command: helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/ --force-update
+  changed_when: false
+  register: helm_result
+  retries: 5
+  delay: 15
+  until: helm_result.rc == 0
+
+- name: Install / upgrade metrics-server
+  ansible.builtin.command: >
+    helm upgrade --install metrics-server metrics-server/metrics-server
+    --version {{ metrics_server_version }}
+    --namespace kube-system
+    --set replicas=2
+    --set args={--kubelet-insecure-tls}
+    --wait --timeout 10m
+  changed_when: true
+  register: helm_result
+  retries: 5
+  delay: 15
+  until: helm_result.rc == 0
+
+# ---------------------------------------------------------------- kubeconfig
+- name: Fetch admin kubeconfig to the workstation
+  ansible.builtin.fetch:
+    src: /etc/kubernetes/admin.conf
+    dest: "{{ kubeconfig_local_path }}"
+    flat: true
+
+- name: Restrict local kubeconfig permissions
+  ansible.builtin.file:
+    path: "{{ kubeconfig_local_path }}"
+    mode: "0600"
+  delegate_to: localhost
+  become: false

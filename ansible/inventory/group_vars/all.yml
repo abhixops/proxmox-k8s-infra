@@ -1,0 +1,44 @@
+---
+# ---------------------------------------------------------------- network
+# Must match terraform.tfvars
+node_cidr: 192.168.5.0/24
+# Trusted networks allowed to SSH and reach the API VIP
+admin_cidrs: ["192.168.0.0/16"]
+
+# ------------------------------------------------------------- API HA
+# Floating IP held by keepalived on the load balancers. Must be free.
+api_vip: 192.168.5.241
+api_port: 6443    # kube-apiserver on each control plane
+api_lb_port: 8443  # HAProxy frontend on the VIP. 8443 because HAProxy shares the
+                  # control-plane nodes with kube-apiserver; use 6443 with dedicated LB VMs
+api_fqdn: k8s-api.lan # added to the API server cert SANs
+keepalived_router_id: 51
+keepalived_auth_pass: "ChangeMe1" # max 8 chars
+
+# ------------------------------------------------------------- Kubernetes
+kubernetes_minor: "1.36" # pkgs.k8s.io channel; Cilium 1.20 supports 1.33-1.36
+cluster_name: homelab
+pod_cidr: 10.244.0.0/16
+service_cidr: 10.96.0.0/12
+cluster_domain: cluster.local
+
+# ------------------------------------------------------------- Add-ons
+helm_version: v3.19.0
+cilium_version: 1.20.5
+csi_driver_nfs_version: 4.13.6
+metrics_server_version: 3.14.0
+
+# NFS export used by the default StorageClass (NAS, Proxmox host, etc.)
+# On the host's Wi-Fi LAN: VMs reach it via NAT on pve, so the server sees
+# 192.168.1.16. Export allows 192.168.1.0/24 + 192.168.5.0/24, no root squash.
+nfs_server: 192.168.1.250
+nfs_share: /sdata/nfs
+nfs_mount_options: ["nfsvers=4.1", "hard"]
+
+# ------------------------------------------------------------- Operations
+timezone: Asia/Kolkata
+ntp_servers: ["pool.ntp.org"]
+etcd_backup_dir: /var/backups/etcd
+etcd_backup_retention_days: 7
+etcd_backup_schedule: "*-*-* 02:00:00" # systemd OnCalendar
+kubeconfig_local_path: "{{ playbook_dir }}/../kubeconfig"

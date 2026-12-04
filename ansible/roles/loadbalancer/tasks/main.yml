@@ -1,0 +1,50 @@
+---
+- name: Install HAProxy and keepalived
+  ansible.builtin.apt:
+    name: [haproxy, keepalived]
+    state: present
+
+- name: Allow binding to the VIP before this node owns it
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_nonlocal_bind
+    value: "1"
+    sysctl_file: /etc/sysctl.d/80-loadbalancer.conf
+    reload: true
+
+- name: Configure HAProxy (TCP passthrough to all API servers)
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+    validate: haproxy -c -f %s
+  notify: Restart haproxy
+
+- name: keepalived health-check script
+  ansible.builtin.copy:
+    dest: /etc/keepalived/check_haproxy.sh
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Fail over the VIP if HAProxy is not serving the API port locally
+      exec /usr/bin/curl -sk --max-time 2 -o /dev/null https://127.0.0.1:{{ api_lb_port }}/healthz
+
+- name: Configure keepalived (unicast VRRP)
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: "0640"
+  notify: Restart keepalived
+
+- name: keepalived script user
+  ansible.builtin.user:
+    name: keepalived_script
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Enable HAProxy and keepalived
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [haproxy, keepalived]

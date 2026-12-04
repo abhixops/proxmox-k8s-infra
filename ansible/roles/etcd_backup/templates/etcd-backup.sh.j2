@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Takes an etcd snapshot of the local member plus the PKI, prunes old ones.
+set -euo pipefail
+
+DIR="{{ etcd_backup_dir }}"
+FILE="${DIR}/etcd-$(hostname)-$(date +%Y%m%d-%H%M%S).db"
+PKI=/etc/kubernetes/pki/etcd
+
+ETCDCTL_API=3 etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert="${PKI}/ca.crt" \
+  --cert="${PKI}/healthcheck-client.crt" \
+  --key="${PKI}/healthcheck-client.key" \
+  snapshot save "${FILE}"
+
+chmod 600 "${FILE}"
+# Keep a copy of the PKI too - a snapshot is useless without it for restore
+tar -czf "${FILE%.db}-pki.tar.gz" -C /etc/kubernetes pki
+chmod 600 "${FILE%.db}-pki.tar.gz"
+
+find "${DIR}" -type f -mtime +{{ etcd_backup_retention_days }} -delete
+echo "Saved ${FILE}"

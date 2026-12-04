@@ -1,0 +1,70 @@
+---
+# Full pipeline: base OS -> hardening -> API load balancers -> Kubernetes
+- name: Wait for all VMs to be reachable
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait for SSH and cloud-init
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+    - name: Wait for cloud-init to finish
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+      failed_when: false
+
+- name: Linux base configuration and hardening
+  hosts: all
+  become: true
+  roles:
+    - common
+    - hardening
+
+- name: API server load balancers (HAProxy + keepalived)
+  hosts: loadbalancers
+  become: true
+  roles:
+    - loadbalancer
+
+- name: Container runtime and Kubernetes packages
+  hosts: k8s_cluster
+  become: true
+  roles:
+    - containerd
+    - kubernetes
+
+- name: Bootstrap first control plane and CNI
+  hosts: control_plane[0]
+  become: true
+  roles:
+    - kubeadm_init
+    - helm
+    - cilium
+
+- name: Join remaining control planes
+  hosts: control_plane[1:]
+  become: true
+  serial: 1 # join etcd members one at a time
+  roles:
+    - role: kubeadm_join
+      vars:
+        join_as_control_plane: true
+
+- name: Join workers
+  hosts: workers
+  become: true
+  roles:
+    - role: kubeadm_join
+      vars:
+        join_as_control_plane: false
+
+- name: Cluster add-ons (NFS CSI, metrics-server) and kubeconfig
+  hosts: control_plane[0]
+  become: true
+  roles:
+    - addons
+
+- name: Operations - etcd backups
+  hosts: control_plane
+  become: true
+  roles:
+    - etcd_backup

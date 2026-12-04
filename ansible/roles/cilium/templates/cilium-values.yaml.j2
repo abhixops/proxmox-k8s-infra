@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+# No kube-proxy: Cilium talks to the API through the HA VIP directly.
+kubeProxyReplacement: true
+k8sServiceHost: {{ api_vip }}
+k8sServicePort: {{ api_lb_port }}
+
+ipam:
+  mode: kubernetes # use the podCIDRs kubeadm allocates from {{ pod_cidr }}
+
+routingMode: tunnel
+tunnelProtocol: vxlan
+
+operator:
+  replicas: 2
+
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+  ui:
+    enabled: true
+
+bpf:
+  masquerade: true
+
+rollOutCiliumPods: true

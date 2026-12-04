@@ -1,0 +1,67 @@
+---
+- name: Ensure apt keyrings dir
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Kubernetes apt signing key
+  ansible.builtin.get_url:
+    url: "https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_minor }}/deb/Release.key"
+    dest: /etc/apt/keyrings/kubernetes-apt-keyring.asc
+    mode: "0644"
+    force: true
+
+# Whole-file copy (not apt_repository) so changing kubernetes_minor replaces
+# the old channel instead of leaving both repos configured.
+- name: Kubernetes apt repository (single channel)
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/kubernetes.list
+    mode: "0644"
+    content: |
+      deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.asc] https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_minor }}/deb/ /
+  register: k8s_repo
+
+- name: Refresh apt cache
+  ansible.builtin.apt:
+    update_cache: true
+  when: k8s_repo.changed
+
+- name: Has this node already joined a cluster?
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: k8s_joined
+
+- name: Unhold Kubernetes packages
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: install
+  loop: [kubelet, kubeadm, kubectl]
+  failed_when: false
+  when: not k8s_joined.stat.exists
+
+# Before bootstrap: newest patch of kubernetes_minor. After bootstrap packages
+# stay held - upgrade a live cluster with `kubeadm upgrade`, node by node.
+- name: Install kubelet, kubeadm, kubectl
+  ansible.builtin.apt:
+    name: [kubelet, kubeadm, kubectl]
+    state: "{{ 'present' if k8s_joined.stat.exists else 'latest' }}"
+    allow_change_held_packages: "{{ not k8s_joined.stat.exists }}"
+
+- name: Hold Kubernetes packages (upgrade deliberately with kubeadm)
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: [kubelet, kubeadm, kubectl]
+
+- name: Pin kubelet to the node's primary IP
+  ansible.builtin.copy:
+    dest: /etc/default/kubelet
+    mode: "0644"
+    content: |
+      KUBELET_EXTRA_ARGS=--node-ip={{ ansible_host }}
+
+- name: Enable kubelet
+  ansible.builtin.systemd_service:
+    name: kubelet
+    enabled: true

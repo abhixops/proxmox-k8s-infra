@@ -1,0 +1,38 @@
+# {{ ansible_managed }}
+global
+    log /dev/log local0
+    maxconn 4000
+    user haproxy
+    group haproxy
+    daemon
+
+defaults
+    log     global
+    mode    tcp
+    option  tcplog
+    option  dontlognull
+    timeout connect 5s
+    timeout client  1h
+    timeout server  1h
+    timeout check   5s
+
+frontend stats
+    mode http
+    bind 127.0.0.1:8404
+    stats enable
+    stats uri /stats
+    stats refresh 10s
+
+frontend kube-apiserver
+    bind *:{{ api_lb_port }}
+    default_backend kube-apiserver
+
+backend kube-apiserver
+    option httpchk
+    http-check send meth GET uri /readyz
+    http-check expect status 200
+    balance roundrobin
+    default-server check check-ssl verify none inter 5s fall 3 rise 2
+{% for h in groups['control_plane'] %}
+    server {{ h }} {{ hostvars[h].ansible_host }}:{{ api_port }}
+{% endfor %}

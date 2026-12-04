@@ -1,0 +1,53 @@
+---
+- name: Check whether the cluster is already initialised
+  ansible.builtin.stat:
+    path: /etc/kubernetes/admin.conf
+  register: admin_conf
+
+- name: Write kubeadm config
+  ansible.builtin.template:
+    src: kubeadm-config.yaml.j2
+    dest: /etc/kubernetes/kubeadm-config.yaml
+    mode: "0600"
+
+- name: Pre-pull control-plane images
+  ansible.builtin.command: kubeadm config images pull --config /etc/kubernetes/kubeadm-config.yaml
+  when: not admin_conf.stat.exists
+  changed_when: true
+
+- name: kubeadm init (kube-proxy skipped - Cilium replaces it)
+  ansible.builtin.command: >
+    kubeadm init
+    --config /etc/kubernetes/kubeadm-config.yaml
+    --upload-certs
+  when: not admin_conf.stat.exists
+  register: kubeadm_init_out
+  changed_when: true
+
+- name: kubeconfig for the admin user and root
+  ansible.builtin.include_tasks: kubeconfig.yml
+
+- name: Wait for the API through the load balancer VIP
+  ansible.builtin.uri:
+    url: "https://{{ api_vip }}:{{ api_lb_port }}/readyz"
+    validate_certs: false
+  register: vip_ready
+  until: vip_ready.status == 200
+  retries: 30
+  delay: 5
+
+# Fresh credentials every run so later joins work even after the 2h cert TTL
+- name: Upload control-plane certs and get the decryption key
+  ansible.builtin.shell: kubeadm init phase upload-certs --upload-certs 2>/dev/null | tail -n 1
+  register: cert_key
+  changed_when: false
+
+- name: Create a join command
+  ansible.builtin.command: kubeadm token create --ttl 2h --print-join-command
+  register: join_cmd
+  changed_when: false
+
+- name: Share join details with other hosts
+  ansible.builtin.set_fact:
+    k8s_join_command: "{{ join_cmd.stdout | trim }}"
+    k8s_certificate_key: "{{ cert_key.stdout | trim }}"

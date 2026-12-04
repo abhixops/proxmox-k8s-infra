@@ -1,0 +1,53 @@
+---
+- name: Install etcdctl
+  ansible.builtin.apt:
+    name: etcd-client
+    state: present
+
+- name: Backup directory
+  ansible.builtin.file:
+    path: "{{ etcd_backup_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: etcd snapshot script
+  ansible.builtin.template:
+    src: etcd-backup.sh.j2
+    dest: /usr/local/sbin/etcd-backup
+    mode: "0750"
+
+- name: systemd service and timer
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.name }}"
+    mode: "0644"
+    content: "{{ item.content }}"
+  loop:
+    - name: etcd-backup.service
+      content: |
+        [Unit]
+        Description=etcd snapshot backup
+        After=kubelet.service
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/etcd-backup
+    - name: etcd-backup.timer
+      content: |
+        [Unit]
+        Description=Daily etcd snapshot
+
+        [Timer]
+        OnCalendar={{ etcd_backup_schedule }}
+        RandomizedDelaySec=10m
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+  register: etcd_units
+
+- name: Enable backup timer
+  ansible.builtin.systemd_service:
+    name: etcd-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ etcd_units.changed }}"

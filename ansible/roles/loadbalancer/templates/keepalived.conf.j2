@@ -1,0 +1,43 @@
+# {{ ansible_managed }}
+global_defs {
+    router_id {{ inventory_hostname }}
+    enable_script_security
+    script_user keepalived_script
+}
+
+vrrp_script chk_haproxy {
+    script "/etc/keepalived/check_haproxy.sh"
+    interval 3
+    timeout 3
+    fall 3
+    rise 2
+    weight -20
+}
+
+vrrp_instance K8S_API {
+    state {{ 'MASTER' if inventory_hostname == groups['loadbalancers'][0] else 'BACKUP' }}
+    interface {{ ansible_default_ipv4.interface }}
+    virtual_router_id {{ keepalived_router_id }}
+    priority {{ 110 - groups['loadbalancers'].index(inventory_hostname) * 10 }}
+    advert_int 1
+
+    unicast_src_ip {{ ansible_host }}
+    unicast_peer {
+{% for h in groups['loadbalancers'] if h != inventory_hostname %}
+        {{ hostvars[h].ansible_host }}
+{% endfor %}
+    }
+
+    authentication {
+        auth_type PASS
+        auth_pass {{ keepalived_auth_pass }}
+    }
+
+    virtual_ipaddress {
+        {{ api_vip }}/{{ node_cidr.split('/')[1] }} dev {{ ansible_default_ipv4.interface }}
+    }
+
+    track_script {
+        chk_haproxy
+    }
+}
