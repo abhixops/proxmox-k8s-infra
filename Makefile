@@ -1,4 +1,4 @@
-.PHONY: help setup all template infra deps cluster ping kubeconfig destroy lint
+.PHONY: help setup all template infra tf-upgrade deps cluster ping kubeconfig destroy lint
 
 ANSIBLE_DIR := ansible
 TF_DIR      := terraform
@@ -16,7 +16,10 @@ template: ## Build the Ubuntu 24.04 template with Packer
 	cd $(PACKER_DIR) && packer init . && packer validate . && packer build .
 
 infra: ## Clone and provision the VMs with Terraform
-	cd $(TF_DIR) && terraform init -upgrade && terraform apply
+	cd $(TF_DIR) && terraform init && terraform apply
+
+tf-upgrade: ## Upgrade Terraform providers within versions.tf constraints (updates the lock file)
+	cd $(TF_DIR) && terraform init -upgrade
 
 deps: ## Install Ansible collections
 	cd $(ANSIBLE_DIR) && ansible-galaxy collection install -r requirements.yml

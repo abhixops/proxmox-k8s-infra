@@ -11,6 +11,9 @@ resource "proxmox_virtual_environment_vm" "node" {
   started         = true
   stop_on_destroy = true
 
+  # Required for the disk's iothread to take effect (provider default is virtio-scsi-pci)
+  scsi_hardware = "virtio-scsi-single"
+
   clone {
     vm_id     = var.template_vm_id
     node_name = var.template_node

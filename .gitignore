@@ -8,7 +8,6 @@ terraform.tfvars
 .terraform/
 *.tfstate
 *.tfstate.*
-.terraform.lock.hcl
 crash.log
 
 # Packer
