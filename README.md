@@ -200,3 +200,17 @@ resizes that disk instead of adding a second, empty one.
 - Restore etcd from `/var/backups/etcd/*.db` with `etcdutl snapshot restore`. See the kubeadm docs on recovering a control plane.
 - Upgrades: bump `kubernetes_minor`, then follow `kubeadm upgrade` one node at a time.
   The packages are held, so unattended-upgrades never touch them.
+
+## Linting and CI
+
+Every pull request and push to `master` runs [.github/workflows/ci.yml](.github/workflows/ci.yml):
+ShellCheck and shfmt, `terraform fmt`/`validate`, `packer fmt`/`validate`, and ansible-lint plus a
+playbook syntax check. None of it needs Proxmox access or secrets. Run the same checks locally:
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+make lint-tools   # pinned shellcheck, shfmt and ansible-lint
+make lint         # or one of: lint-shell, lint-terraform, lint-packer, lint-ansible
+```
+
+Terraform and Packer must already be installed. To fix shell formatting: `shfmt -i 2 -ci -w setup.sh packer/scripts/*.sh`.

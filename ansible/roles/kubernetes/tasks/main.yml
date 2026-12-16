@@ -22,7 +22,7 @@
       deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.asc] https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_minor }}/deb/ /
   register: k8s_repo
 
-- name: Refresh apt cache
+- name: Refresh apt cache # noqa: no-handler - the install below needs it right away
   ansible.builtin.apt:
     update_cache: true
   when: k8s_repo.changed

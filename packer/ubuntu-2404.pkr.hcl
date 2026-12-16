@@ -64,10 +64,10 @@ source "proxmox-iso" "ubuntu" {
   http_content = {
     "/meta-data" = ""
     "/user-data" = templatefile("${path.root}/http/user-data.pkrtpl.hcl", {
-      username        = var.ssh_username
-      password_hash   = var.ssh_password_hash
-      ssh_public_key  = var.ssh_public_key
-      timezone        = var.timezone
+      username       = var.ssh_username
+      password_hash  = var.ssh_password_hash
+      ssh_public_key = var.ssh_public_key
+      timezone       = var.timezone
     })
   }
   http_bind_address = var.http_bind_address

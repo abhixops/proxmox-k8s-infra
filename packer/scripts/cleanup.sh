@@ -11,9 +11,9 @@ apt-get clean
 # Cloud-init: use the Proxmox cloud-init drive, forget installer config
 mv /tmp/99-pve.cfg /etc/cloud/cloud.cfg.d/99-pve.cfg
 rm -f /etc/cloud/cloud.cfg.d/99-installer.cfg \
-      /etc/cloud/cloud.cfg.d/90-installer-network.cfg \
-      /etc/cloud/cloud.cfg.d/subiquity-disable-cloudinit-networking.cfg \
-      /etc/cloud/cloud-init.disabled
+  /etc/cloud/cloud.cfg.d/90-installer-network.cfg \
+  /etc/cloud/cloud.cfg.d/subiquity-disable-cloudinit-networking.cfg \
+  /etc/cloud/cloud-init.disabled
 rm -f /etc/netplan/00-installer-config*.yaml /etc/netplan/50-cloud-init.yaml
 cloud-init clean --logs --seed
 
