@@ -13,6 +13,10 @@ crash.log
 # Packer
 packer_cache/
 
+# Lint tools
+.venv/
+.ansible/
+
 # Generated
 ansible/inventory/hosts.ini
 ansible/collections/

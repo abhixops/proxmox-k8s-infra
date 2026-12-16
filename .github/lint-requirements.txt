@@ -1,0 +1,5 @@
+# Linters used by `make lint` and CI. Pinned so new rules only arrive on purpose.
+ansible-core==2.22.1
+ansible-lint==26.11.1
+shellcheck-py==0.12.0.1
+shfmt-py==4.3.0

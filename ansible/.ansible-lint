@@ -1,0 +1,9 @@
+---
+exclude_paths:
+  - collections/
+skip_list:
+  # Style only. Registered vars are short and local, and some facts are
+  # shared between roles on purpose (k8s_join_command, k8s_certificate_key).
+  - var-naming[no-role-prefix]
+  # Task names start with the tool they run: kubeadm, etcdctl, containerd...
+  - name[casing]
