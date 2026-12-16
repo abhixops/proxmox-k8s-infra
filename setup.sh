@@ -473,7 +473,7 @@ fi
 LOGGED_IN=0
 if ask_yn "Log in with a Proxmox admin account to auto-detect settings and create API tokens?" "y"; then
   ask PVE_ADMIN "Admin user (with realm)" "root@pam"
-  for attempt in 1 2 3; do
+  for _ in 1 2 3; do
     ask_secret PVE_ADMIN_PW "Password for $PVE_ADMIN (not saved)"
     if pve_login "$PVE_ADMIN" "$PVE_ADMIN_PW"; then
       LOGGED_IN=1
@@ -520,15 +520,15 @@ if [ "$LOGGED_IN" -eq 1 ]; then
   while IFS= read -r s; do [ -n "$s" ] && ISO_STORES+=("$s"); done < <(printf '%s' "$STORES" | jq -r '.data[] | select(.content|test("iso")) | .storage' 2>/dev/null || printf '%s' "$STORES" | jget '.data[].storage')
   need_items "VM disk storage" "${#DISK_STORES[@]}"
   info "Storage for VM disks:"
-  choose DATASTORE "VM disk storage" "$(printf '%s\n' "${DISK_STORES[@]}" | grep -m1 -x 'local-lvm' || echo "${DISK_STORES[0]}")" "${DISK_STORES[@]}"
+  choose DATASTORE "VM disk storage" "$(grep -m1 -x 'local-lvm' < <(printf '%s\n' "${DISK_STORES[@]}") || echo "${DISK_STORES[0]}")" "${DISK_STORES[@]}"
   [ "$BUILD_TEMPLATE" -eq 1 ] && need_items "ISO storage" "${#ISO_STORES[@]}"
-  [ "$BUILD_TEMPLATE" -eq 1 ] && info "Storage holding ISO images:" && choose ISO_STORE "ISO storage" "$(printf '%s\n' "${ISO_STORES[@]}" | grep -m1 -x 'local' || echo "${ISO_STORES[0]}")" "${ISO_STORES[@]}"
+  [ "$BUILD_TEMPLATE" -eq 1 ] && info "Storage holding ISO images:" && choose ISO_STORE "ISO storage" "$(grep -m1 -x 'local' < <(printf '%s\n' "${ISO_STORES[@]}") || echo "${ISO_STORES[0]}")" "${ISO_STORES[@]}"
 
   BRIDGES=()
   while IFS= read -r s; do [ -n "$s" ] && BRIDGES+=("$s"); done < <(pve GET "/nodes/$PVE_NODE/network?type=any_bridge" | jget '.data[].iface' | sort)
   need_items "network bridges" "${#BRIDGES[@]}"
   info "Network bridges:"
-  choose BRIDGE "Bridge for the VMs" "$(printf '%s\n' "${BRIDGES[@]}" | grep -m1 -x 'vmbr0' || echo "${BRIDGES[0]}")" "${BRIDGES[@]}"
+  choose BRIDGE "Bridge for the VMs" "$(grep -m1 -x 'vmbr0' < <(printf '%s\n' "${BRIDGES[@]}") || echo "${BRIDGES[0]}")" "${BRIDGES[@]}"
 
   USED_IDS=" $(pve GET '/cluster/resources?type=vm' | jget '.data[].vmid' | tr '\n' ' ') "
 else
@@ -727,7 +727,10 @@ ask ADMIN_CIDRS "Networks allowed to SSH / reach the API (comma-separated CIDRs)
 # ----------------------------------------------------------------- SSH
 section "9. SSH access"
 ask SSH_USER "VM admin username" "ubuntu" v_name
+# The tilde stays literal on purpose: it is expanded when the file is read
+# shellcheck disable=SC2088
 DEF_PUB="~/.ssh/id_ed25519.pub"
+# shellcheck disable=SC2088
 [ -f "$HOME/.ssh/id_ed25519.pub" ] || DEF_PUB="~/.ssh/id_rsa.pub"
 ask SSH_PUB "SSH public key file" "$DEF_PUB" v_pubkey
 SSH_PUB_KEY=$(head -n1 "${SSH_PUB/#\~/$HOME}")

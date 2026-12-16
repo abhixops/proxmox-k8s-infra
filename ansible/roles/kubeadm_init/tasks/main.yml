@@ -38,7 +38,9 @@
 
 # Fresh credentials every run so later joins work even after the 2h cert TTL
 - name: Upload control-plane certs and get the decryption key
-  ansible.builtin.shell: kubeadm init phase upload-certs --upload-certs 2>/dev/null | tail -n 1
+  ansible.builtin.shell:
+    cmd: set -o pipefail && kubeadm init phase upload-certs --upload-certs | tail -n 1
+    executable: /bin/bash
   register: cert_key
   changed_when: false
 
